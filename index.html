@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Blade: Chrono Slice</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Orbitron', sans-serif;
+            touch-action: none; /* Prevent mobile scrolling */
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            color: #fff;
+            text-shadow: 0 0 10px #0ff;
+        }
+
+        .score-box {
+            font-size: 2rem;
+            font-weight: 900;
+        }
+
+        .lives-box {
+            font-size: 1.5rem;
+            color: #ff0055;
+            text-shadow: 0 0 10px #ff0055;
+        }
+
+        /* Chrono Meter */
+        .chrono-container {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+        }
+
+        .chrono-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #00ffff, #ff00ff);
+            transition: width 0.1s linear;
+            box-shadow: 0 0 20px #00ffff;
+        }
+
+        .chrono-text {
+            position: absolute;
+            bottom: 55px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #00ffff;
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .chrono-active .chrono-text {
+            opacity: 1;
+            animation: pulse 0.5s infinite alternate;
+        }
+
+        .chrono-active .chrono-bar {
+            background: linear-gradient(90deg, #ffaa00, #ff0000);
+            box-shadow: 0 0 30px #ffaa00;
+        }
+
+        /* Start Screen */
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+        }
+
+        h1 {
+            font-size: 4rem;
+            color: #fff;
+            text-transform: uppercase;
+            background: linear-gradient(to right, #00ffff, #ff00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
+            text-align: center;
+        }
+
+        p {
+            color: #ccc;
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            text-align: center;
+            max-width: 600px;
+            line-height: 1.5;
+        }
+
+        button {
+            background: transparent;
+            color: #00ffff;
+            border: 2px solid #00ffff;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            font-family: 'Orbitron', sans-serif;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.3s;
+            box-shadow: 0 0 15px #00ffff;
+        }
+
+        button:hover {
+            background: #00ffff;
+            color: #000;
+            box-shadow: 0 0 30px #00ffff;
+            transform: scale(1.1);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @keyframes pulse {
+            from { text-shadow: 0 0 10px #00ffff; }
+            to { text-shadow: 0 0 20px #ff00ff, 0 0 30px #ff00ff; }
+        }
+
+        .combo-text {
+            position: absolute;
+            color: #ffeb3b;
+            font-weight: bold;
+            font-size: 2rem;
+            pointer-events: none;
+            text-shadow: 0 0 10px #ff0000;
+            animation: floatUp 1s forwards;
+            z-index: 15;
+        }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-50px) scale(1.5); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div class="score-box">SCORE: <span id="scoreEl">0</span></div>
+            <div class="lives-box">LIVES: <span id="livesEl">3</span></div>
+        </div>
+        
+        <div class="chrono-text" id="chronoLabel">CHRONO MODE ACTIVE</div>
+        <div class="chrono-container">
+            <div class="chrono-bar" id="chronoBar"></div>
+        </div>
+    </div>
+
+    <div id="start-screen">
+        <h1>Neon Blade</h1>
+        <p>Slice fruits, avoid bombs.<br>Rapid slicing charges <strong>CHRONO MODE</strong> to slow time!<br>Use Mouse or Touch to slash.</p>
+        <button id="startBtn">Initiate Sequence</button>
+    </div>
+
+    <div id="game-over-screen" class="hidden">
+        <h1>System Failure</h1>
+        <p>Final Score: <span id="finalScore">0</span></p>
+        <button id="restartBtn">Reboot System</button>
+    </div>
+
+<script>
+/**
+ * NEON BLADE: CHRONO SLICE
+ * Advanced Canvas Game Engine
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('scoreEl');
+const livesEl = document.getElementById('livesEl');
+const chronoBar = document.getElementById('chronoBar');
+const chronoLabel = document.getElementById('chronoLabel');
+const startScreen = document.getElementById('start-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const finalScoreEl = document.getElementById('finalScore');
+
+// Game State
+let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+let score = 0;
+let lives = 3;
+let frames = 0;
+let difficultyMultiplier = 1;
+
+// Chrono Mode
+let chronoCharge = 0;
+const CHRONO_MAX = 100;
+let isChronoActive = false;
+let chronoTimer = 0;
+const CHRONO_DURATION = 180; // 3 seconds at 60fps
+let timeScale = 1.0;
+
+// Entities
+let fruits = [];
+let particles = [];
+let floatingTexts = [];
+let bladeTrail = [];
+
+// Input
+let mouse = { x: 0, y: 0, isDown: false, lastX: 0, lastY: 0, speed: 0 };
+let touchActive = false;
+
+// Audio Context (Procedural Sound)
+const AudioContext = window.AudioContext || window.webkitAudioContext;
+const audioCtx = new AudioContext();
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- INPUT HANDLING ---
+function handleInputStart(x, y) {
+    mouse.isDown = true;
+    mouse.x = x;
+    mouse.y = y;
+    mouse.lastX = x;
+    mouse.lastY = y;
+    bladeTrail = []; // Reset trail on new stroke
+}
+
+function handleInputMove(x, y) {
+    if (!mouse.isDown && !touchActive) return;
+    
+    const dx = x - mouse.x;
+    const dy = y - mouse.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    
+    mouse.speed = dist; // Speed for this frame
+    mouse.lastX = mouse.x;
+    mouse.lastY = mouse.y;
+    mouse.x = x;
+    mouse.y = y;
+
+    // Add point to trail
+    bladeTrail.push({ x, y, age: 0, speed: mouse.speed });
+    if (bladeTrail.length > 20) bladeTrail.shift();
+
+    checkCollisions(x, y, mouse.speed);
+}
+
+function handleInputEnd() {
+    mouse.isDown = false;
+    mouse.speed = 0;
+    bladeTrail = [];
+}
+
+window.addEventListener('mousedown', e => handleInputStart(e.clientX, e.clientY));
+window.addEventListener('mousemove', e => handleInputMove(e.clientX, e.clientY));
+window.addEventListener('mouseup', handleInputEnd);
+
+window.addEventListener('touchstart', e => {
+    touchActive = true;
+    handleInputStart(e.touches[0].clientX, e.touches[0].clientY);
+}, {passive: false});
+window.addEventListener('touchmove', e => {
+    e.preventDefault(); // Stop scrolling
+    handleInputMove(e.touches[0].clientX, e.touches[0].clientY);
+}, {passive: false});
+window.addEventListener('touchend', () => {
+    touchActive = false;
+    handleInputEnd();
+});
+
+// --- AUDIO SYSTEM (Procedural) ---
+function playSound(type) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    const now = audioCtx.currentTime;
+
+    if (type === 'slice') {
+        // High pitched swoosh
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(800, now);
+        osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+        gainNode.gain.setValueAtTime(0.3, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+        osc.start(now);
+        osc.stop(now + 0.1);
+    } else if (type === 'pop') {
+        // Fruit pop
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(400 + Math.random()*200, now);
+        osc.frequency.exponentialRampToValueAtTime(100, now + 0.15);
+        gainNode.gain.setValueAtTime(0.5, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+        osc.start(now);
+        osc.stop(now + 0.15);
+    } else if (type === 'bomb') {
+        // Low explosion
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(100, now);
+        osc.frequency.exponentialRampToValueAtTime(10, now + 0.5);
+        gainNode.gain.setValueAtTime(0.8, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+        osc.start(now);
+        osc.stop(now + 0.5);
+    } else if (type === 'chrono') {
+        // Power up sound
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.linearRampToValueAtTime(800, now + 0.3);
+        gainNode.gain.setValueAtTime(0.2, now);
+        gainNode.gain.linearRampToValueAtTime(0, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.3);
+    }
+}
+
+// --- CLASSES ---
+
+class Fruit {
+    constructor() {
+        this.radius = 30 + Math.random() * 20;
+        this.x = Math.random() * (canvas.width - 100) + 50;
+        this.y = canvas.height + this.radius;
+        
+        // Physics
+        const angle = (Math.PI / 2) + (Math.random() * Math.PI / 3 - Math.PI / 6); // Upward arc
+        const speed = (15 + Math.random() * 10) * difficultyMultiplier;
+        this.vx = Math.cos(angle) * speed * (Math.random() > 0.5 ? 1 : -1);
+        this.vy = Math.sin(angle) * speed;
+        this.gravity = 0.25 * timeScale;
+        this.rotation = 0;
+        this.rotSpeed = (Math.random() - 0.5) * 0.2;
+
+        // Type
+        const rand = Math.random();
+        if (rand < 0.2) {
+            this.type = 'BOMB';
+            this.color = '#222';
+            this.innerColor = '#ff0000';
+        } else {
+            this.type = 'FRUIT';
+            this.color = `hsl(${Math.random() * 360}, 70%, 50%)`;
+            this.innerColor = `hsl(${Math.random() * 360}, 70%, 70%)`;
+        }
+
+        this.sliced = false;
+        this.markedForDeletion = false;
+    }
+
+    update() {
+        this.x += this.vx * timeScale;
+        this.y += this.vy * timeScale;
+        this.vy += this.gravity;
+        this.rotation += this.rotSpeed * timeScale;
+
+        // Remove if off screen
+        if (this.y > canvas.height + 100 || this.x < -100 || this.x > canvas.width + 100) {
+            if (!this.sliced && this.type !== 'BOMB' && this.vy > 0) {
+                // Missed a fruit
+                lives--;
+                updateUI();
+                shakeScreen(5);
+                if (lives <= 0) endGame();
+            }
+            this.markedForDeletion = true;
+        }
+    }
+
+    draw() {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+
+        if (this.type === 'BOMB') {
+            // Draw Bomb
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#111';
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            // Pulsing core
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius * 0.6, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 0, 0, ${0.5 + Math.sin(frames * 0.2) * 0.3})`;
+            ctx.fill();
+            
+            // Fuse
+            ctx.beginPath();
+            ctx.moveTo(0, -this.radius);
+            ctx.quadraticCurveTo(10, -this.radius - 10, 20, -this.radius - 5);
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            
+            // Spark
+            ctx.beginPath();
+            ctx.arc(20, -this.radius - 5, 3, 0, Math.PI*2);
+            ctx.fillStyle = '#ffaa00';
+            ctx.fill();
+
+        } else {
+            // Draw Fruit
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.fill();
+            
+            // Shine
+            ctx.beginPath();
+            ctx.arc(-this.radius*0.3, -this.radius*0.3, this.radius*0.2, 0, Math.PI*2);
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x, y, color, speed) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        const angle = Math.random() * Math.PI * 2;
+        const velocity = Math.random() * speed;
+        this.vx = Math.cos(angle) * velocity;
+        this.vy = Math.sin(angle) * velocity;
+        this.alpha = 1;
+        this.decay = 0.02 + Math.random() * 0.03;
+        this.gravity = 0.1;
+        this.size = Math.random() * 4 + 2;
+    }
+
+    update() {
+        this.x += this.vx * timeScale;
+        this.y += this.vy * timeScale;
+        this.vy += this.gravity * timeScale;
+        this.alpha -= this.decay * timeScale;
+    }
+
+    draw() {
+        ctx.save();
+        ctx.globalAlpha = this.alpha;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class FloatingText {
+    constructor(x, y, text, color) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.life = 1.0;
+        this.vy = -2;
+    }
+    
+    update() {
+        this.y += this.vy * timeScale;
+        this.life -= 0.02 * timeScale;
+    }
+    
+    draw() {
+        ctx.save();
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.font = "bold 24px Orbitron";
+        ctx.shadowColor = this.color;
+        ctx.shadowBlur = 10;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+    }
+}
+
+// --- GAME LOGIC ---
+
+function spawnFruit() {
+    if (frames % Math.max(20, Math.floor(60 / difficultyMultiplier)) === 0) {
+        fruits.push(new Fruit());
+    }
+}
+
+function createExplosion(x, y, color, count = 15) {
+    for (let i = 0; i < count; i++) {
+        particles.push(new Particle(x, y, color, 10));
+    }
+}
+
+function checkCollisions(mx, my, speed) {
+    if (speed < 5) return; // Must swipe fast enough
+
+    let sliceCount = 0;
+
+    fruits.forEach(fruit => {
+        if (fruit.sliced) return;
+
+        const dx = mx - fruit.x;
+        const dy = my - fruit.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+
+        if (dist < fruit.radius) {
+            fruit.sliced = true;
+            sliceCount++;
+            
+            if (fruit.type === 'BOMB') {
+                playSound('bomb');
+                createExplosion(fruit.x, fruit.y, '#fff', 50);
+                createExplosion(fruit.x, fruit.y, '#f00', 30);
+                shakeScreen(20);
+                endGame();
+            } else {
+                playSound('pop');
+                playSound('slice');
+                createExplosion(fruit.x, fruit.y, fruit.innerColor, 20);
+                createExplosion(fruit.x, fruit.y, fruit.color, 10);
+                
+                // Score Logic
+                const points = 10 * (isChronoActive ? 2 : 1);
+                score += points;
+                
+                // Charge Chrono
+                if (!isChronoActive) {
+                    chronoCharge = Math.min(CHRONO_MAX, chronoCharge + 15);
+                    if (chronoCharge >= CHRONO_MAX) activateChrono();
+                }
+                
+                updateUI();
+            }
+            fruit.markedForDeletion = true;
+        }
+    });
+
+    if (sliceCount > 1) {
+        // Combo!
+        score += sliceCount * 5;
+        floatingTexts.push(new FloatingText(mx, my, `${sliceCount}x COMBO!`, '#ffeb3b'));
+        playSound('slice'); // Extra swoosh
+    }
+}
+
+function activateChrono() {
+    isChronoActive = true;
+    timeScale = 0.2; // Slow motion
+    chronoTimer = CHRONO_DURATION;
+    chronoCharge = 0;
+    playSound('chrono');
+    document.body.classList.add('chrono-active');
+    
+    // Clear existing trail for visual clarity
+    bladeTrail = [];
+}
+
+function updateUI() {
+    scoreEl.innerText = score;
+    livesEl.innerText = lives;
+    
+    if (!isChronoActive) {
+        chronoBar.style.width = `${(chronoCharge / CHRONO_MAX) * 100}%`;
+    }
+}
+
+function shakeScreen(intensity) {
+    canvas.style.transform = `translate(${Math.random()*intensity - intensity/2}px, ${Math.random()*intensity - intensity/2}px)`;
+    setTimeout(() => {
+        canvas.style.transform = 'translate(0, 0)';
+    }, 200);
+}
+
+function drawBlade() {
+    if (bladeTrail.length < 2) return;
+
+    ctx.beginPath();
+    ctx.moveTo(bladeTrail[0].x, bladeTrail[0].y);
+    
+    for (let i = 1; i < bladeTrail.length; i++) {
+        const point = bladeTrail[i];
+        ctx.lineTo(point.x, point.y);
+        point.age++;
+    }
+
+    // Dynamic styling based on speed and mode
+    const speedAvg = bladeTrail.reduce((acc, p) => acc + p.speed, 0) / bladeTrail.length;
+    const width = Math.min(20, 5 + speedAvg / 2);
+    
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    if (isChronoActive) {
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = '#ffaa00';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = width;
+        ctx.stroke();
+        
+        // Outer glow
+        ctx.strokeStyle = '#ffaa00';
+        ctx.lineWidth = width + 4;
+        ctx.globalAlpha = 0.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+    } else {
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#00ffff';
+        ctx.strokeStyle = '#00ffff';
+        ctx.lineWidth = width;
+        ctx.stroke();
+    }
+    
+    ctx.shadowBlur = 0; // Reset
+}
+
+function resetGame() {
+    score = 0;
+    lives = 3;
+    fruits = [];
+    particles = [];
+    floatingTexts = [];
+    chronoCharge = 0;
+    isChronoActive = false;
+    timeScale = 1.0;
+    difficultyMultiplier = 1;
+    document.body.classList.remove('chrono-active');
+    updateUI();
+    gameState = 'PLAYING';
+    loop();
+}
+
+function endGame() {
+    gameState = 'GAMEOVER';
+    finalScoreEl.innerText = score;
+    gameOverScreen.classList.remove('hidden');
+}
+
+// --- MAIN LOOP ---
+
+function loop() {
+    if (gameState !== 'PLAYING') return;
+
+    // Clear Canvas with trail effect for motion blur feel
+    ctx.fillStyle = 'rgba(5, 5, 5, 0.3)'; 
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    frames++;
+    
+    // Increase difficulty over time
+    if (frames % 600 === 0) difficultyMultiplier += 0.1;
+
+    // Chrono Logic
+    if (isChronoActive) {
+        chronoTimer--;
+        if (chronoTimer <= 0) {
+            isChronoActive = false;
+            timeScale = 1.0;
+            document.body.classList.remove('chrono-active');
+            chronoCharge = 0;
+            updateUI();
+        }
+    }
+
+    spawnFruit();
+
+    // Update & Draw Fruits
+    fruits.forEach((fruit, index) => {
+        fruit.update();
+        fruit.draw();
+        if (fruit.markedForDeletion) fruits.splice(index, 1);
+    });
+
+    // Update & Draw Particles
+    particles.forEach((p, index) => {
+        p.update();
+        p.draw();
+        if (p.alpha <= 0) particles.splice(index, 1);
+    });
+
+    // Update & Draw Text
+    floatingTexts.forEach((t, index) => {
+        t.update();
+        t.draw();
+        if (t.life <= 0) floatingTexts.splice(index, 1);
+    });
+
+    drawBlade();
+    
+    // Passive charge decay if not active
+    if (!isChronoActive && chronoCharge > 0 && frames % 60 === 0) {
+        chronoCharge = Math.max(0, chronoCharge - 2);
+        updateUI();
+    }
+
+    requestAnimationFrame(loop);
+}
+
+// --- INITIALIZATION ---
+
+document.getElementById('startBtn').addEventListener('click', () => {
+    startScreen.classList.add('hidden');
+    // Initialize Audio Context on user gesture
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    resetGame();
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+    gameOverScreen.classList.add('hidden');
+    resetGame();
+});
+
+// Initial Render
+ctx.fillStyle = '#050505';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+</script>
+</body>
+</html>
+</file_text>
